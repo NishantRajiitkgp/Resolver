@@ -1,0 +1,154 @@
+# LinkedIn Resolver API Server
+
+A high-performance API server for scraping LinkedIn content with intelligent caching, session management, and anti-detection features.
+
+## Features
+
+✅ **Fast & Reliable Scraping**
+- Persistent TLS client sessions for faster responses
+- Smart caching with configurable TTL (default 30 minutes)
+- Automatic retry logic with exponential backoff
+- Batch URL processing support
+
+✅ **Anti-Detection Mechanisms**
+- Random User-Agent rotation from real browser pool
+- TLS fingerprint randomization
+- Smart request delays and rate limiting
+- Cookie-based authentication support
+- Dynamic header management
+
+✅ **Content Support**
+- LinkedIn Jobs
+- LinkedIn Profiles
+- Company Pages
+- Posts and Articles
+- Automatic content type detection
+
+✅ **Production Ready**
+- FastAPI with async support
+- Comprehensive error handling
+- Swagger/OpenAPI documentation
+- Health monitoring endpoints
+- Cache statistics and management
+
+## Installation
+
+1. Install dependencies:
+```bash
+pip install -r requirements.txt
+```
+
+2. Add your LinkedIn cookies to `cookies.json` (use a browser extension to export)
+
+3. Run the server:
+```bash
+python app.py
+```
+
+## API Endpoints
+
+### Health Check
+```bash
+GET /health
+```
+
+### Scrape Single URL
+```bash
+POST /api/v1/scrape
+{
+  "url": "https://www.linkedin.com/jobs/view/12345",
+  "bypass_cache": false
+}
+```
+
+### Batch Scraping (up to 10 URLs)
+```bash
+POST /api/v1/batch
+{
+  "urls": [
+    "https://www.linkedin.com/jobs/view/12345",
+    "https://www.linkedin.com/in/username"
+  ],
+  "bypass_cache": false
+}
+```
+
+### Cache Management
+```bash
+GET /api/v1/cache/stats       # Get cache statistics
+GET /api/v1/cache/items       # List cached URLs
+DELETE /api/v1/cache          # Clear entire cache
+DELETE /api/v1/cache/item?url=<url>  # Invalidate specific URL
+```
+
+### Session Management
+```bash
+GET /api/v1/session/stats     # Get session statistics
+POST /api/v1/session/refresh  # Force refresh session
+```
+
+## API Documentation
+
+Interactive API documentation available at:
+- Swagger UI: http://localhost:8000/docs
+- ReDoc: http://localhost:8000/redoc
+
+## Configuration
+
+Edit `config.py` to customize:
+- Cache TTL and size limits
+- Rate limiting parameters
+- Request delays
+- Session timeouts
+- User-Agent pool
+
+## Response Format
+
+### Success Response
+```json
+{
+  "success": true,
+  "type": "job",
+  "url": "https://www.linkedin.com/jobs/view/12345",
+  "content": {
+    "description": "Job description text...",
+    "title": "Software Engineer",
+    "company": "Tech Company",
+    "location": "San Francisco, CA"
+  },
+  "cached": false,
+  "cache_age_seconds": null,
+  "timestamp": 1234567890.123,
+  "processing_time_ms": 1234.56
+}
+```
+
+### Error Response
+```json
+{
+  "success": false,
+  "error": "Error message",
+  "detail": "Detailed error information",
+  "timestamp": 1234567890.123
+}
+```
+
+## Advanced Features
+
+- **In-Memory Caching**: TTL-based caching reduces redundant requests
+- **Session Persistence**: Maintains connection for faster subsequent requests
+- **Smart Retries**: Automatic retry with exponential backoff on failures
+- **Rate Limiting**: Configurable delays to prevent detection
+- **Cookie Management**: Supports LinkedIn authentication cookies
+- **Error Recovery**: Graceful handling of rate limits and access issues
+
+## Notes
+
+- Ensure your cookies.json file contains valid LinkedIn session cookies
+- The server automatically handles session refresh when needed
+- Cache can be bypassed per request for fresh data
+- All LinkedIn URL types are automatically detected and handled appropriately
+
+## License
+
+Use responsibly and in accordance with LinkedIn's Terms of Service.
