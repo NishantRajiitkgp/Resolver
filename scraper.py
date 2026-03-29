@@ -723,25 +723,31 @@ class LinkedInScraper:
 
                 # Extract content based on type with enhanced methods
                 if content_type == "job":
-                    # Try API for job posts (AFTER page is loaded, ONLY on first attempt)
-                    # Note: LinkedIn's API validates TLS session, so we can't use it after session reinit
                     job_id = self._extract_job_id_from_url(url)
-                    if job_id and retry_count == 0:
-                        logger.info(f"Attempting to fetch job data from API for job ID: {job_id}")
+                    content = None
+
+                    # Strategy 1: Voyager API (authenticated, richest data)
+                    if job_id:
+                        logger.info(f"Attempting Voyager API for job ID: {job_id}")
                         api_data = self._fetch_job_from_api(job_id)
-                        if api_data:
+                        if api_data and api_data.get("data", {}).get("status") != 404:
                             content = self._parse_api_job_data(api_data)
-                            logger.info(f"API extraction successful, got {len(content.get('description', ''))} chars of description")
-                            # Still extract header fields from HTML if API didn't provide them
-                            if not content.get("title") or not content.get("company"):
-                                logger.info("Extracting missing fields from HTML")
-                                self._extract_header_fields(soup, response.text, content)
-                        else:
-                            logger.warning("API fetch failed, falling back to HTML scraping")
-                            content = self._extract_job_description(soup, response.text)
-                    else:
-                        if retry_count > 0:
-                            logger.info("Skipping API on retry attempt, using HTML scraping")
+                            if content.get("description"):
+                                logger.info(f"Voyager API extraction successful ({len(content['description'])} chars)")
+                            else:
+                                content = None
+
+                    # Strategy 2: Guest API (no auth, server-rendered HTML)
+                    if not content and job_id:
+                        logger.info("Voyager API failed or empty, trying guest API...")
+                        guest_result = self._fetch_job_from_guest_api(job_id)
+                        if guest_result:
+                            content = guest_result
+                            logger.info(f"Guest API extraction successful ({len(content.get('description', ''))} chars)")
+
+                    # Strategy 3: HTML scraping (fallback for non-SPA pages)
+                    if not content:
+                        logger.info("API methods failed, falling back to HTML scraping")
                         content = self._extract_job_description(soup, response.text)
                 elif content_type == "profile":
                     content = self._extract_profile_info(soup, response.text)
@@ -1070,6 +1076,103 @@ class LinkedInScraper:
                 
         except Exception as e:
             logger.error(f"Error fetching from API: {e}")
+            return None
+
+    def _fetch_job_from_guest_api(self, job_id: str) -> Optional[Dict[str, Any]]:
+        """Fetch job data from LinkedIn's guest API (server-rendered HTML, no auth needed)"""
+        try:
+            guest_session = tls_client.Session(client_identifier='chrome_120')
+            guest_session.headers.update({
+                "User-Agent": config.get_random_user_agent(),
+                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+                "Accept-Language": "en-US,en;q=0.9",
+            })
+
+            guest_url = f"https://www.linkedin.com/jobs-guest/jobs/api/jobPosting/{job_id}"
+            logger.info(f"Fetching job data from guest API: {guest_url}")
+
+            response = guest_session.get(guest_url)
+            if response.status_code != 200:
+                logger.warning(f"Guest API returned status {response.status_code}")
+                return None
+
+            soup = BeautifulSoup(response.text, "html.parser")
+            result = {
+                "description": None,
+                "extraction_methods": ["guest_api"]
+            }
+
+            # Extract description from server-rendered HTML
+            desc_elem = soup.select_one("div.show-more-less-html__markup")
+            if desc_elem:
+                for unwanted in desc_elem.find_all(['script', 'style']):
+                    unwanted.decompose()
+                result["description"] = desc_elem.get_text(separator="\n").strip()
+                logger.info(f"Guest API: extracted description ({len(result['description'])} chars)")
+
+            # Extract title
+            title_elem = (soup.select_one("h2.top-card-layout__title") or
+                          soup.select_one("h1.top-card-layout__title") or
+                          soup.select_one("h1.topcard__title") or
+                          soup.select_one("h2.topcard__title"))
+            if title_elem:
+                result["title"] = title_elem.get_text(strip=True)
+
+            # Extract company
+            company_elem = (soup.select_one("a.topcard__org-name-link") or
+                           soup.select_one("span.topcard__flavor"))
+            if company_elem:
+                result["company"] = company_elem.get_text(strip=True)
+                if company_elem.name == 'a':
+                    result["company_url"] = company_elem.get("href")
+
+            # Extract location
+            location_elem = soup.select_one("span.topcard__flavor--bullet")
+            if location_elem:
+                result["location"] = location_elem.get_text(strip=True)
+
+            # Extract posted time
+            posted_elem = soup.select_one("span.posted-time-ago__text")
+            if posted_elem:
+                result["posted_time"] = posted_elem.get_text(strip=True)
+
+            # Extract company logo
+            logo_elem = soup.select_one("img.artdeco-entity-image")
+            if logo_elem:
+                logo_url = logo_elem.get("data-delayed-url") or logo_elem.get("src")
+                if logo_url and not logo_url.startswith("data:"):
+                    result["company_logo"] = logo_url
+
+            # Extract meta data as fallback
+            if not result.get("description"):
+                og_desc = soup.find("meta", property="og:description")
+                if og_desc and og_desc.get("content"):
+                    result["description"] = og_desc["content"]
+                    result["extraction_methods"].append("meta_tags")
+
+            if not result.get("title"):
+                og_title = soup.find("meta", property="og:title")
+                if og_title and og_title.get("content"):
+                    content = og_title["content"]
+                    if " hiring " in content:
+                        parts = content.split(" hiring ")
+                        if len(parts) >= 2:
+                            result["company"] = result.get("company") or parts[0].strip()
+                            title_loc = parts[1]
+                            if " in " in title_loc:
+                                t_parts = title_loc.split(" in ")
+                                result["title"] = t_parts[0].strip()
+                            else:
+                                result["title"] = title_loc.replace(" | LinkedIn", "").strip()
+
+            if result.get("description"):
+                return result
+
+            logger.warning("Guest API: no description extracted from response")
+            return None
+
+        except Exception as e:
+            logger.error(f"Error fetching from guest API: {e}")
             return None
 
     def _parse_api_job_data(self, api_data: Dict[str, Any]) -> Dict[str, Any]:

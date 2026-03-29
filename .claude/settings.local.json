@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(py --version)",
+      "Bash(where python:*)",
+      "Bash(python3 -c \"import fastapi, tls_client, bs4, uvicorn; print\\(''All core deps OK''\\)\")",
+      "Bash(python3 -m pip install -r requirements.txt)",
+      "Bash(python3 -m pip install fastapi uvicorn tls-client beautifulsoup4 pydantic cachetools python-multipart aiofiles httpx lxml fake-useragent tenacity requests aiohttp)",
+      "Bash(python3 -c \"import app\")",
+      "Bash(curl -s http://localhost:8000/api/v1/supported-sites)",
+      "Bash(curl -s http://localhost:8000/api/v1/config)",
+      "Bash(curl -s -X POST http://localhost:8000/api/v1/scrape -H \"Content-Type: application/json\" -d '{\"\"\"\"url\"\"\"\":\"\"\"\"https://www.linkedin.com/jobs/view/4196498384\"\"\"\"}')",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(json.dumps\\({k:v for k,v in d.items\\(\\) if k!=''''content''''},indent=2\\)\\); print\\(f''''Content length: {len\\(d.get\\(\"\"content\"\",\"\"\"\"\\)\\)} chars''''\\)\")",
+      "Bash(python3 -c \"import sys,json; d=json.load\\(sys.stdin\\); print\\(''''Content:'''', repr\\(d.get\\(''''content'''',''''''''\\)\\)[:200]\\)\")",
+      "Bash(kill 2318)",
+      "Bash(kill 7745)"
+    ]
+  }
+}
