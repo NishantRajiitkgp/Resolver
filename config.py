@@ -1,11 +1,12 @@
 from typing import List
 import random
+import os
 
 
 class Config:
     # API Configuration
     HOST: str = "0.0.0.0"
-    PORT: int = 8000
+    PORT: int = int(os.environ.get("PORT", 8000))
     API_PREFIX: str = "/api/v1"
     DEBUG: bool = True
 
